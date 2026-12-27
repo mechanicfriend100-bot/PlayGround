@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Spider-Man 2</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111;font-family:Arial,Helvetica,sans-serif;touch-action:none}canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 3px #000}#brand{position:absolute;top:20px;left:24px;font-weight:900;font-style:italic;font-size:18px;letter-spacing:1px}#brand b{color:#ed1b24}#mission{position:absolute;top:56px;left:24px;padding:10px 14px;background:rgba(8,16,24,.72);border-left:3px solid #ed1b24;font-size:13px}#mission strong{display:block;font-size:11px;color:#e8edf2;letter-spacing:2px;margin-bottom:3px}#bar{position:absolute;top:24px;right:28px;width:170px;height:10px;border:2px solid white;transform:skewX(-15deg)}#health{height:100%;width:100%;background:#ed1b24;transition:width .2s}
+#combo{position:absolute;right:28px;top:43px;text-align:right;font-weight:900;font-size:16px}#combo span{color:#ef252d;font-size:28px}
+#prompt{position:absolute;bottom:72px;width:100%;text-align:center;font-size:14px;font-weight:bold;color:#fff}
+#start,#gameover{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,rgba(8,20,32,.8),rgba(10,10,12,.88));z-index:5;pointer-events:auto}#start .box,#gameover .box{text-align:center;color:white;border:1px solid rgba(255,255,255,.35);padding:38px 44px;background:rgba(5,12,18,.72);box-shadow:0 20px 70px #000}#start h1{margin:0;font-size:50px;letter-spacing:-3px;line-height:.85;font-style:italic}#start h1 em{display:block;color:#ed1b24;font-style:normal;font-size:18px;letter-spacing:10px;margin-top:15px}button{margin-top:24px;border:2px solid white;background:#e31d26;color:white;padding:12px 28px;font-weight:900;letter-spacing:1px;cursor:pointer;pointer-events:auto}button:hover{background:white;color:#d51b24}
+#controls{position:fixed;inset:0;pointer-events:none;z-index:3}#stick,#jump,#punch,#web{position:absolute;border-radius:50%;pointer-events:auto;display:flex;align-items:center;justify-content:center;color:white;font-weight:900;border:2px solid rgba(255,255,255,.35);background:rgba(10,20,28,.28);backdrop-filter:blur(3px);user-select:none}#stick{left:24px;bottom:24px;width:118px;height:118px}#stick i{width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.5);position:absolute}#jump{right:24px;bottom:24px;width:82px;height:82px;border-color:#ed1b24}#punch{right:116px;bottom:92px;width:64px;height:64px}#web{right:126px;bottom:18px;width:64px;height:64px}
+@media(max-width:700px){#brand{top:12px;left:12px}#mission{top:44px;left:12px;font-size:11px}#bar{top:13px;right:14px;width:110px}#combo{right:14px;top:29px}#start h1{font-size:38px}}
+</style>
+</head><body>
+<canvas id="game"></canvas>
+<div id="hud"><div id="brand"><b>MARVEL</b> SPIDER-MAN</div><div id="mission"><strong>STORY MISSION</strong><span id="missionText">Defeat the gang at the docks</span></div><div id="bar"><div id="health"></div></div><div id="combo"><span id="comboNum">0</span><br>HIT COMBO</div><div id="prompt"></div></div>
+<div id="controls"><div id="stick"><i></i></div><div id="jump">JUMP</div><div id="punch">HIT</div><div id="web">WEB</div></div>
+<div id="start"><div class="box"><h1>SPIDER-MAN<em>NEW YORK NIGHTS</em></h1><button id="play">START MISSION</button></div></div>
+<div id="gameover" style="display:none"><div class="box"><h2 id="endTitle">MISSION FAILED</h2><button id="retry">TRY AGAIN</button></div></div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');let W,H,dpr;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+const keys={},touch={x:0,y:0,web:false,punch:false,jump:false};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if([' ','arrowup','w'].includes(e.key.toLowerCase()))touch.jump=true});addEventListener('keyup',e=>{keys[e.key.toLowerBy?e.key:e.key.toLowerCase()] = false});
+let game,started=false,camera={x:0,y:0},particles=[],rain=[],enemies=[],health,combo,comboTimer,missionDone=false;
+const skyline=[];for(let i=0;i<90;i++)skyline.push({x:i*70+Math.random()*25,w:40+Math.random()*55,h:150+Math.random()*300});
+for(let i=0;i<130;i++)rain.push({x:Math.random()*2000,y:Math.random()*1000,s:8+Math.random()*14,v:350+Math.random()*400});
+function reset(){health=100;combo=0;comboTimer=0;missionDone=false;particles=[];camera={x:0,y:0};game={p:{x:150,y:540,vx:0,vy:0,r:20,ground:false,face:1,web:false,webx:0,weby:0,inv:0},time:0};enemies=[];for(let i=0;i<7;i++)enemies.push({x:520+i*230+(i%2)*80,y:520,vy:0,vx:(i%2?1:-1)*(25+Math.random()*20),hp:2,r:18,hit:0,dead:false,shoot:Math.random()*2});document.getElementById('health').style.width='100%';document.getElementById('missionText').textContent='Defeat the gang at the docks';document.getElementById('gameover').style.display='none'}
+reset();
+function key(name){return keys[name]}
+const stick=document.getElementById('stick'),knob=stick.querySelector('i');let stickId=null;
+stick.addEventListener('pointerdown',e=>{stickId=e.pointerId;stick.setPointerCapture(e.pointerId);updateStick(e)});stick.addEventListener('pointermove',e=>{if(e.pointerId===stickId)updateStick(e)});stick.addEventListener('pointerup',()=>{stickId=null;touch.x=0;touch.y=0;knob.style.transform='' });
+function updateStick(e){let r=stick.getBoundingRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy,l=Math.hypot(dx,dy)||1,m=Math.min(40,l);touch.x=dx/l*Math.min(1,l/40);touch.y=dy/l*Math.min(1,l/40);knob.style.transform=`translate(${dx/l*m}px,${dy/l*m}px)`}
+function bind(id,name){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.prevent.preventDefault();touch[name]=true});el.addEventListener('pointerup',()=>touch[name]=false);el.addEventListener('pointercancel',()=>touch[name]=false)}bind('jump','jump');bind('punch','punch');bind('web','web');
+document.getElementById('play').onclick=()=>{document.getElementById('start').style.display='none';started=true;reset()};document.getElementById('retry').onclick=()=>reset();
+function burst(x,y,c,n=10){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-0.5)*260,vy:(Math.random()-0.7)*240,life:.5+Math.random()*.5,c})}
+function worldGround(x){return 570-Math.sin(x*.002)*18-Math.sin(x*.006)*8}
+function punch(){let p=game.p,range=58;for(let e of enemies){if(e.dead)continue;if(Math.abs(e.x-p.x)<range&&Math.abs(e.y-p.y)<75&&Math.sign(e.x-p.x)==p.face){e.hp--;e.hit=.18;e.vx=p.face*190;e.vy=-130;combo++;comboTimer=2;burst(e.x,e.y,'#ef1f28',12);if(e.hp<=0){e.dead=true;burst(e.x,e.y,'#ffd400',18)}}}}
+function update(dt){if(!started)return;game.time+=dt;let p=game.p;let ax=((keys.d||keys.arrowright)?1:0)-((keys.a||keys.arrowleft)?1:0)+touch.x;if(Math.abs(ax)<.1)ax=0;p.vx+=ax*35;p.vx*=p.vx>0?.988:.988;if(Math.abs(p.vx)>260)p.vx=260*Math.sign(p.vx);if(ax)p.face=Math.sign(ax);let jump=touch.jump||keys[' ']||keys.w||keys.arrowup;if(jump&&p.ground){p.vy=-430;p.ground=false}if(touch.web){p.web=true;if(p.ground)p.vy=-80}else p.web=false;
+ if(p.web){let anchorX=p.x+Math.sign(p.vx||p.face)*180,anchorY=Math.max(80,p.y-220);p.webx=anchorX;p.weby=anchorY;let dx=anchorX-p.x,dy=anchorY-p.y,l=Math.hypot(dx,dy)||1;let tension=260;if(l>150){p.vx+=dx/l*tension*dt;p.vy+=dy/l*tension*dt}}p.vy+=700*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;let ground=worldGround(p.x);if(p.y>ground-p.r){p.y=ground-p.r;p.vy=0;p.ground=true}else p.ground=false;if(p.inv>0)p.inv-=dt;p.x=Math.max(30,p.x);
+ if(touch.punch&&(!p.lastPunch||game.time-p.lastPunch>.38)){p.lastPunch=game.time;punch()};touch.punch=false;if(comboTimer>0)comboTimer-=dt;else combo=0;
+ for(let e of enemies){if(e.dead)continue;e.hit-=dt;if(e.shoot>0)e.shoot-=dt;e.vx+=(p.x>e.x?1:-1)*18*dt;e.vx*=.99;e.x+=e.vx*dt;let eg=worldGround(e.x);e.vy+=700*dt;e.y+=e.vy*dt;if(e.y>eg-e.r){e.y=eg-e.r;e.vy=0}if(Math.abs(e.x-p.x)<34&&Math.abs(e.y-p.y)<42&&p.inv<=0){health-=12;p.inv=1;p.vx+=(p.x<e.x?1:-1)*240;p.vy=-190;burst(p.x,p.y,'#fff',8)}}
+ enemies=enemies.filter(e=>!e.dead||e.hit>-1);document.getElementById('health').style.width=health+'%';document.getElementById('comboNum').textContent=combo;let remaining=enemies.filter(e=>!e.dead).length;if(!remaining&&!missionDone){missionDone=true;document.getElementById('missionText').textContent='Mission complete — New York is safe!';burst(p.x,p.y,'#ffd400',30)}if(health<=0){started=false;document.getElementById('endTitle').textContent='MISSION FAILED';document.getElementById('gameover').style.display='flex'}
+ for(let pt of particles){pt.life-=dt;pt.x+=pt.vx*dt;pt.y+=pt.vy*dt;pt.vy+=500*dt}particles=particles.filter(pt=>pt.life>0);
+ camera.x+=(p.x-W*.38-camera.x)*.08;camera.y+=(p.y-H*.58-camera.y)*.04;camera.x=Math.max(0,camera.x)
+ for(let r of rain){r.y+=r.v*dt;r.x-=r.v*.18*dt;if(r.y>H+30){r.y=-30;r.x=Math.random()*W+camera.x*.2}}}
+function draw(){ctx.clearRect(0,0,W,H);let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#071a31');sky.addColorStop(.55,'#18385a');sky.addColorStop(1,'#b64b35');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ // sunset
+ctx.fillStyle='rgba(255,164,91,.38)';ctx.beginPath();ctx.arc(W*.72,220,90,0,Math.PI*2);ctx.fill();
+ // skyline
+ctx.save();ctx.translate(-camera.x*.12,0);for(let b of skyline){let x=b.x;ctx.fillStyle='#091724';ctx.fillRect(x,H-b.h, b.w,b.h);ctx.fillStyle='#bcae70';for(let y=H-b.h+20;y<H-20;y+=28)for(let xx=x+8;xx<x+b.w-6;xx+=18)if((xx+y+Math.floor(x))%5<2)ctx.fillRect(xx,y,5,8)}ctx.restore();
+ // water and docks
+ctx.save();ctx.translate(-camera.x,0);ctx.fillStyle='#172835';ctx.fillRect(0,570,1800,260);ctx.strokeStyle='rgba(150,200,220,.15)';for(let y=620;y<H+400;y+=30){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(1800,y);ctx.stroke()}for(let x=0;x<1900;x+=180){ctx.fillStyle='#0b1520';ctx.fillRect(x,worldGround(x)-12,170,24);ctx.fillStyle='#725438';ctx.fillRect(x+20,worldGround(x)-18,8,18);ctx.fillRect(x+142,worldGround(x)-18,8,18)}
+ // street lights
+for(let x=-50;x<1900;x+=280){ctx.fillStyle='#101a20';ctx.fillRect(x,390,7,180);ctx.beginPath();ctx.moveTo(x+3,390);ctx.lineTo(x+55,390);ctx.strokeStyle='#101a20';ctx.lineWidth=7;ctx.stroke();ctx.fillStyle='rgba(255,210,120,.18)';ctx.beginPath();ctx.arc(x+55,397,34,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffd98a';ctx.fillRect(x+48,390,14,5)}
+ // enemies
+for(let e of enemies){if(e.dead){continue}ctx.save();ctx.translate(e.x,e.y);ctx.fillStyle=e.hit>0?'#ffb300':'#17191d';ctx.beginPath();ctx.ellipse(0,-13,15,26,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#b14c42';ctx.fillRect(-10,-10,20,14);ctx.fillStyle='#151515';ctx.fillRect(-7,10,7,18);ctx.fillRect(5,10,7,18);ctx.fillStyle='#d9aa77';ctx.beginPath();ctx.arc(0,-34,10,0,Math.PI*2);ctx.fill();ctx.restore()}
+ // player
+let p=game.p;ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.face,1);ctx.fillStyle=p.inv>0?'#ffffff':'#c81924';ctx.beginPath();ctx.ellipse(0,-12,17,25,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e6e2dc';ctx.beginPath();ctx.moveTo(-12,-27);ctx.quadraticCurveTo(0,-43,12,-27);ctx.quadraticCurveTo(8,-5,-12,-27);ctx.fill();ctx.fillStyle='#111';ctx.beginPath();ctx.moveTo(-9,-28);ctx.lineTo(-2,-32);ctx.lineTo(-7,-21);ctx.fill();ctx.beginPath();ctx.moveTo(9,-28);ctx.lineTo(2,-32);ctx.lineTo(7,-21);ctx.fill();ctx.strokeStyle='#131313';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-14,-12);ctx.lineTo(-25,-25);ctx.moveTo(14,-12);ctx.lineTo(25,-25);ctx.stroke();ctx.restore();
+ if(p.web){ctx.strokeStyle='rgba(235,245,255,.9)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(p.x,p.y-20);ctx.lineTo(p.webx,p.weby);ctx.stroke()}
+ for(let pt of particles){ctx.globalAlpha=Math.max(0,pt.life);ctx.fillStyle=pt.c;ctx.fillRect(pt.x-3,pt.y-3,6,6)}ctx.globalAlpha=1;ctx.restore();
+ ctx.fillStyle='rgba(180,220,240,.13)';for(let r of rain){ctx.fillRect(r.x,r.y,1,r.s)}
+ if(missionDone){ctx.fillStyle='rgba(0,0,0,.2)';ctx.fillRect(0,0,W,H)}}
+function loop(t){let dt=Math.min(.033,(t-(loop.last||t))/1000);loop.last=t;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script></body></html>
