@@ -23,7 +23,8 @@
     #speedlines{position:absolute;inset:0;pointer-events:none;opacity:0}.speedlines-active{opacity:.5!important;background:repeating-linear-gradient(90deg,transparent 0 8%,rgba(255,255,255,.13) 8.2%,transparent 8.5% 15%)}
     @media(max-width:700px){#hud{padding:18px}.controls{display:none}#objective{left:18px;top:70px}#meters{right:18px;bottom:18px}.health{width:130px}#combo{right:18px;bottom:64px}.comboNum{font-size:38px}.status{gap:6px}.level{padding:7px}.brandname{font-size:10px}.brandmark{width:32px;height:32px}#prompt{bottom:18px}.mobileControls{display:block!important}}
     .mobileControls{display:none}.stick{position:absolute;left:18px;bottom:18px;width:96px;height:96px;border:1px solid rgba(255,255,255,.15);border-radius:50%;background:rgba(5,8,16,.28);pointer-events:auto}.stickKnob{position:absolute;width:44px;height:44px;left:26px;top:26px;border-radius:50%;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35)}.actionBtn{position:absolute;right:18px;bottom:24px;width:68px;height:68px;border:1px solid rgba(255,255,255,.45);border-radius:50%;background:rgba(255,48,76,.28);pointer-events:auto;display:grid;place-items:center;font-size:11px;font-weight:900}
-  </style>
+  #dimensionBar{position:absolute;right:38px;bottom:72px;width:210px;height:3px;background:rgba(255,255,255,.12);overflow:hidden}.dimensionBar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#18d7ff,#a95cff,#ff3b83);box-shadow:0 0 16px #a95cff}#dimensionMode{position:absolute;right:38px;top:92px;text-align:right;font-size:10px;font-weight:900;letter-spacing:3px;color:#bac7dc;opacity:0;transition:.25s}.dimensionMode-active{opacity:1!important}.fracture{filter:saturate(1.35) contrast(1.08)}@media(max-width:700px){#dimensionBar{right:18px;bottom:52px;width:130px}#dimensionMode{right:18px;top:70px}}
+</style>
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -34,8 +35,8 @@
     <div id="crosshair"></div>
     <div id="combo"><div class="comboNum"><span id="comboN">4</span>x</div><div class="comboText">HEROIC CHAIN</div></div>
     <div id="prompt"><div class="key">E</div><span>LAUNCH WEB ZIP</span></div>
-    <div id="meters"><div class="focus">FOCUS 72</div><div class="health"><i id="healthFill"></i></div></div>
-    <div class="controls"><div><b>WASD</b> MOVE</div><div><b>SHIFT</b> DASH</div><div><b>SPACE</b> JUMP / SWING</div><div><b>E</b> WEB STRIKE</div></div>
+    <div id="dimensionMode">4D // FRACTURE ACTIVE</div><div id="dimensionBar"><i id="fractureFill"></i></div><div id="meters"><div class="focus"><span id="dimLabel">FOCUS 72</span></div><div class="health"><i id="healthFill"></i></div></div>
+    <div class="controls"><div><b>WASD</b> MOVE</div><div><b>SHIFT</b> DASH</div><div><b>SPACE</b> JUMP / SWING</div><div><b>E</b> WEB STRIKE</div><div><b>Q</b> 4D FRACTURE</div></div>
   </div>
   <div id="start"><div class="startCard"><div class="eyebrow">THE CITY NEEDS YOU</div><h1>Friendly<br><span>Neighborhood</span></h1><p>HERO OPERATIONS // NIGHT SHIFT</p><div class="startBtn" id="startBtn">PRESS START</div></div></div>
   <div class="mobileControls"><div class="stick" id="stick"><div class="stickKnob" id="stickKnob"></div></div><div class="actionBtn" id="action">WEB</div></div>
@@ -43,7 +44,8 @@
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');let W,H,DPR;
 function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
 const keys={},mouse={x:W/2,y:H/2};addEventListener('keydown',e=>keys[e.key.toLowerSpace?.()||e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);canvas.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
-let started=false,time=0,combo=0,health=100,shake=0;const player={x:W*.5,y:H*.72,vx:0,vy:0,ground:false,angle:0};
+let started=false,time=0,combo=0,health=100,shake=0,dimensional=0,fracture=100,echoTimer=0;
+const echoes=[];const player={x:W*.5,y:H*.72,vx:0,vy:0,ground:false,angle:0};
 function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
 function polygon(points,c){ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();ctx.fill()}
 function circle(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}
@@ -59,6 +61,8 @@ function draw(){time+=.016;ctx.save();if(shake>0){ctx.translate((Math.random()-.
  for(let i=0;i<14;i++){let x=i*(W/13)-70,h=120+((i*91)%160);ctx.fillStyle=i%2?'#342d4c':'#3b3553';ctx.fillRect(x,H*.68-h,W/13+8,h)}
  // city blocks
  ctx.save();ctx.translate((player.x-W*.5)*-.035,0);for(let b of buildings){let y=H-b.h;ctx.fillStyle='#111827';ctx.fillRect(b.x,y,b.w,b.h);ctx.fillStyle='#1b2233';ctx.fillRect(b.x+8,y+12,b.w-16,b.h-12);for(let yy=y+28;yy<H-20;yy+=28){for(let xx=b.x+16;xx<b.x+b.w-8;xx+=22){if((xx+yy+b.lights)%5<3){ctx.fillStyle=((xx+yy)%3)?'rgba(255,193,118,.55)':'rgba(104,170,205,.45)';ctx.fillRect(xx,yy,7,11)}}}}ctx.restore();
+ // 4D spatial echo and temporal chromatic drift
+ if(dimensional>0){ctx.save();ctx.globalAlpha=.12;ctx.translate(Math.sin(time*3)*12,Math.cos(time*2)*5);ctx.drawImage(canvas, -W*.02, -H*.02, W*1.04, H*1.04);ctx.restore()}
  // road/roof
  ctx.fillStyle='#171a24';ctx.fillRect(0,H*.78,W,H*.22);ctx.fillStyle='#262a36';ctx.fillRect(0,H*.78,W,10);ctx.fillStyle='#090b11';ctx.fillRect(0,H*.91,W,H*.09);
  // rooftop parapets
@@ -71,6 +75,8 @@ function draw(){time+=.016;ctx.save();if(shake>0){ctx.translate((Math.random()-.
  for(let d of drones){if(d.dead)continue;d.x+=Math.sin(time*1.2+d.phase)*.35;d.y+=Math.cos(time*1.5+d.phase)*.18;circle(d.x,d.y,13,'#171a24');circle(d.x,d.y,7,'#ff304c');circle(d.x-9,d.y+3,3,'#ff9baf');circle(d.x+9,d.y+3,3,'#ff9baf');ctx.strokeStyle='#ff5268';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(d.x-17,d.y);ctx.lineTo(d.x-23,d.y-5);ctx.moveTo(d.x+17,d.y);ctx.lineTo(d.x+23,d.y-5);ctx.stroke();}
  // particles
  for(let i=particles.length-1;i>=0;i--){let p=particles[i];p.x+=p.vx;p.y+=p.vy;p.life-=.025;if(p.life<=0){particles.splice(i,1);continue}ctx.globalAlpha=p.life;ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,p.s,p.s)}ctx.globalAlpha=1;
+ // temporal echoes
+ for(let i=echoes.length-1;i>=0;i--){let e=echoes[i];e.life-=.018;ctx.globalAlpha=Math.max(0,e.life*.22);ctx.strokeStyle=i%2?'#59dcff':'#a95cff';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(e.x,e.y-6,16,28,0,0,Math.PI*2);ctx.stroke();if(e.life<=0)echoes.splice(i,1)}ctx.globalAlpha=1;
  // player shadow
  circle(player.x,player.y+42,22,'rgba(0,0,0,.22)');
  // hero
@@ -93,7 +99,7 @@ function draw(){time+=.016;ctx.save();if(shake>0){ctx.translate((Math.random()-.
  requestAnimationFrame(update)
 }
 function update(){
- if(started){let ax=0,ay=0;if(keys['a']||keys['arrowleft'])ax-=1;if(keys['d']||keys['arrowright'])ax+=1;if(keys['w']||keys['arrowup'])ay-=1;if(keys['s']||keys['arrowdown'])ay+=1;player.vx+=ax*.55;player.vy+=ay*.35;player.vx*=.88;player.vy*=.9;player.x+=player.vx;player.y+=player.vy;if(player.y<H*.72-32)player.vy+=.7;if(player.y>H*.72-35)player.y=H*.72-35;if(player.x<30)player.x=30;if(player.x>W-30)player.x=W-30;if(keys['shift']){player.vx*=1.5;document.getElementById('speedlines').className='speedlines-active'}else document.getElementById('speedlines').className='';}
+ if(started){dimensional=keys['q']&&fracture>0?1:0;if(dimensional){fracture-=.55;echoTimer-=.016;if(echoTimer<=0){echoes.push({x:player.x-(player.vx*8),y:player.y,life:1});echoTimer=.12}}else fracture=Math.min(100,fracture+.18);document.getElementById('fractureFill').style.width=fracture+'%';document.getElementById('dimensionMode').className=dimensional?'dimensionMode-active':'';document.body.className=dimensional?'fracture':'';let ax=0,ay=0;if(keys['a']||keys['arrowleft'])ax-=1;if(keys['d']||keys['arrowright'])ax+=1;if(keys['w']||keys['arrowup'])ay-=1;if(keys['s']||keys['arrowdown'])ay+=1;player.vx+=ax*(dimensional?1.05:.55);player.vy+=ay*(dimensional?.65:.35);player.vx*=.88;player.vy*=.9;player.x+=player.vx;player.y+=player.vy;if(player.y<H*.72-32)player.vy+=.7;if(player.y>H*.72-35)player.y=H*.72-35;if(player.x<30)player.x=30;if(player.x>W-30)player.x=W-30;if(keys['shift']){player.vx*=1.5;document.getElementById('speedlines').className='speedlines-active'}else document.getElementById('speedlines').className='';}
  draw();
 }
 addEventListener('keydown',e=>{if(e.key===' '){e.prevent.preventDefault?.();e.preventDefault();if(started){player.vy=-13;for(let i=0;i<12;i++)particles.push({x:player.x,y:player.y+30,vx:(Math.random()-.5)*5,vy:Math.random()*-3,life:1,c:'#e6edf7',s:2})}}if(e.key.toLowerCase()==='e'){webStrike()}});
